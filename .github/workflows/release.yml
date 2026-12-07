@@ -1,0 +1,133 @@
+# Builds PDFx for Windows and Mac and publishes them as a GitHub release whenever a version tag is pushed:
+#   git tag -a v0.3.0 -m "What is new in this version"   (the message is shown in the update window)
+#   git push origin v0.3.0
+# The release has:
+#   PDFx-Windows.zip          Windows: the complete program (with its own Java), for a first installation
+#   PDFx-Mac.dmg              Mac (Apple Silicon): the complete app, for a first installation
+#   PDFx-update-windows.zip   only the program files, which installed copies download to update themselves
+#   PDFx-update-mac.zip       the same for the Mac app
+#   update.json               version, notes, and each update file's SHA-256 fingerprint (what the app checks)
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '27'
+
+      - name: Version from the tag
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          printf 'version=%s\n' "$V" > pdfx-app/src/main/resources/io/github/pdfx/app/version.properties
+
+      - name: Build
+        shell: bash
+        run: ./mvnw -B -q -DskipTests install
+
+      - name: Package for Windows
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          mkdir -p staging/lib dist
+          cp pdfx-app/target/pdfx-app-*.jar staging/pdfx-app.jar
+          cp pdfx-app/target/lib/*.jar staging/lib/
+          jpackage --type app-image --name PDFx --app-version "$VERSION" --vendor PDFx \
+            --description "PDF viewer and editor" \
+            --input staging --main-jar pdfx-app.jar --main-class io.github.pdfx.app.Launcher \
+            --icon packaging/pdfx.ico --dest out \
+            --java-options "--enable-native-access=ALL-UNNAMED" --java-options "-XX:MaxRAMPercentage=50"
+          cp "installers/windows/Read me.txt" out/PDFx/
+          (cd out && 7z a -tzip ../dist/PDFx-Windows.zip PDFx > /dev/null)
+          (cd out/PDFx/app && 7z a -tzip ../../../dist/PDFx-update-windows.zip . > /dev/null)
+
+      - name: Package for Mac
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          mkdir -p staging/lib dist
+          cp pdfx-app/target/pdfx-app-*.jar staging/pdfx-app.jar
+          cp pdfx-app/target/lib/*.jar staging/lib/
+          # jpackage wants a version that starts with a number above 0 on macOS
+          MACV="$VERSION"; case "$MACV" in 0.*) MACV="1${MACV#0}";; esac
+          jpackage --type app-image --name PDFx --app-version "$MACV" --vendor PDFx \
+            --description "PDF viewer and editor" \
+            --input staging --main-jar pdfx-app.jar --main-class io.github.pdfx.app.Launcher \
+            --icon packaging/pdfx.icns --dest out --mac-package-identifier io.github.pdfx \
+            --java-options "--enable-native-access=ALL-UNNAMED" --java-options "-XX:MaxRAMPercentage=50"
+          jpackage --type dmg --name PDFx --app-version "$MACV" --app-image out/PDFx.app --dest dmg \
+            --file-associations packaging/pdf-association.properties
+          mv dmg/*.dmg dist/PDFx-Mac.dmg
+          (cd out/PDFx.app/Contents/app && zip -q -r -9 ../../../../dist/PDFx-update-mac.zip .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release notes from the tag message
+        run: |
+          git fetch --tags --force
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          if [ ! -s notes.txt ]; then echo "Improvements and fixes." > notes.txt; fi
+
+      - name: update.json
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          tag = os.environ["GITHUB_REF_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def entry(name):
+              data = open(f"dist/{name}", "rb").read()
+              return {"url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+                      "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          manifest = {
+              "version": tag[1:],
+              "notes": open("notes.txt", encoding="utf-8").read().strip(),
+              "runtime": 27,
+              "page": f"https://github.com/{repo}/releases/tag/{tag}",
+              "windows": entry("PDFx-update-windows.zip"),
+              "mac": entry("PDFx-update-mac.zip"),
+          }
+          json.dump(manifest, open("dist/update.json", "w", encoding="utf-8"), indent=2)
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "PDFx ${GITHUB_REF_NAME#v}" --notes-file notes.txt

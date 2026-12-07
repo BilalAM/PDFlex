@@ -1,0 +1,12 @@
+PDFx for Windows
+================
+
+1. Copy this whole "PDFx" folder somewhere on the laptop, for example into "Documents" or "C:\Program Files".
+   (Keep everything inside the folder together.)
+2. Double-click PDFx.exe to start it. Nothing else needs to be installed.
+3. For a desktop icon: right-click PDFx.exe > Show more options > Send to > Desktop (create shortcut).
+4. To open PDFs with PDFx when you double-click them: right-click any PDF > Open with >
+   Choose another app > More apps > Look for another app on this PC > pick PDFx.exe, and tick "Always".
+
+The first time, Windows may show "Windows protected your PC" (the program is not signed by a
+publisher). Click "More info", then "Run anyway". This is asked only once.
