@@ -189,7 +189,10 @@ public final class Updater {
             notes.setPrefColumnCount(46);
             body.getChildren().add(notes);
         }
-        body.getChildren().add(new Label(I18n.t("update.howItWorks")));
+        Label how = new Label(I18n.t("update.howItWorks"));
+        how.setWrapText(true);
+        how.setMaxWidth(520);
+        body.getChildren().add(how);
         a.getDialogPane().setContent(body);
         if (a.showAndWait().filter(b -> b == install).isEmpty()) {
             return; // asked again at the next start
