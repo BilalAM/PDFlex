@@ -20,18 +20,25 @@ public final class PdfxApp extends Application {
     /** The application's name (window title, menus, home page); set "app.name" in messages.properties. */
     public static final String NAME = I18n.has("app.name") ? I18n.t("app.name") : "PDFx";
     /** The app's version (version.properties; the release build writes the release's number into it). */
-    public static final String VERSION = readVersion();
+    public static final String VERSION = buildInfo().getProperty("version", "0.0.0").strip();
 
-    private static String readVersion() {
-        try (var in = PdfxApp.class.getResourceAsStream("version.properties")) {
-            java.util.Properties p = new java.util.Properties();
-            if (in != null) {
-                p.load(in);
+    /** When this version was built and published (ISO date-time, UTC), or empty for a development build. */
+    public static final String BUILT = buildInfo().getProperty("built", "").strip();
+
+    private static java.util.Properties info;
+
+    private static synchronized java.util.Properties buildInfo() {
+        if (info == null) {
+            info = new java.util.Properties();
+            try (var in = PdfxApp.class.getResourceAsStream("version.properties")) {
+                if (in != null) {
+                    info.load(in);
+                }
+            } catch (java.io.IOException e) {
+                // defaults
             }
-            return p.getProperty("version", "0.0.0").strip();
-        } catch (java.io.IOException e) {
-            return "0.0.0";
         }
+        return info;
     }
 
     private static HostServices hostServices;

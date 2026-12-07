@@ -39,7 +39,8 @@ jobs:
         run: |
           V="${GITHUB_REF_NAME#v}"
           echo "VERSION=$V" >> "$GITHUB_ENV"
-          printf 'version=%s\n' "$V" > pdfx-app/src/main/resources/io/github/pdfx/app/version.properties
+          printf 'version=%s\nbuilt=%s\n' "$V" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > pdfx-app/src/main/resources/io/github/pdfx/app/version.properties
 
       - name: Build
         shell: bash

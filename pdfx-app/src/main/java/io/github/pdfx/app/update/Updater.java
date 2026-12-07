@@ -99,6 +99,32 @@ public final class Updater {
         t.start();
     }
 
+    /**
+     * Help › Check for Updates (and the About window): asks GitHub now and says what it found. Only when the
+     * user asks; the app itself checks only at start-up.
+     */
+    public static void checkNow(BooleanSupplier closeAll) {
+        Task<Release> task = new Task<>() {
+            @Override
+            protected Release call() throws Exception {
+                return fetch(System.getProperty("pdfx.update.manifest", MANIFEST));
+            }
+        };
+        task.setOnSucceeded(e -> {
+            Release r = task.getValue();
+            if (r != null && newer(r.version(), PdfxApp.VERSION)) {
+                offer(r, closeAll);
+            } else {
+                Fx.info(I18n.t("update.title"), I18n.t("update.upToDate", PdfxApp.VERSION));
+            }
+        });
+        task.setOnFailed(e -> Fx.showError(I18n.t("update.title"), I18n.t("update.checkFailed"),
+                task.getException()));
+        Thread t = new Thread(task, "pdfx-update-check-now");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** "Updated to 0.3.0" or the reason it did not work, after a restart by {@link ApplyUpdate}. */
     private static void showLastResult(java.util.function.Consumer<String> status) {
         Path f = ApplyUpdate.dir().resolve("result.txt");
@@ -172,7 +198,7 @@ public final class Updater {
 
     // ------------------------------------------------------------------ asking and installing
 
-    private static void offer(Release r, BooleanSupplier closeAll) {
+    static void offer(Release r, BooleanSupplier closeAll) {
         ButtonType install = new ButtonType(I18n.t("update.install"), ButtonBar.ButtonData.OK_DONE);
         ButtonType later = new ButtonType(I18n.t("update.later"), ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert a = new Alert(Alert.AlertType.INFORMATION, "", install, later);
@@ -201,6 +227,10 @@ public final class Updater {
             // not something this copy can install by itself: the full download instead
             Fx.info(I18n.t("update.title"), I18n.t("update.manual"));
             PdfxApp.hostServices().showDocument(r.page());
+            return;
+        }
+        if (System.getProperty("jpackage.app-path") == null) {
+            PdfxApp.hostServices().showDocument(r.page()); // a development build cannot replace itself
             return;
         }
         Path exe = Path.of(System.getProperty("jpackage.app-path", ""));

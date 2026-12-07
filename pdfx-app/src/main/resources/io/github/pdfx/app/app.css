@@ -2104,3 +2104,21 @@
     -fx-pref-width: 58px;
     -fx-padding: 6 2 5 2;
 }
+
+.about-window {
+    -fx-background-color: -color-bg-default;
+}
+
+.about-name {
+    -fx-font-size: 1.6em;
+    -fx-font-weight: bold;
+}
+
+.about-version {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+.about-muted {
+    -fx-text-fill: -color-fg-muted;
+}

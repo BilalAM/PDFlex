@@ -704,7 +704,10 @@ public final class MainWindow {
         AppAction samples = act("menu.help.samples", Icons.SAMPLES, null, () -> showHomePage("SAMPLES"));
         AppAction shortcuts = act("menu.help.shortcuts", null, null, this::showShortcuts);
         AppAction about = act("menu.help.about", Icons.INFO, null, this::showAbout);
-        Menu help = new Menu(I18n.t("menu.help"), null, samples.menuItem(), shortcuts.menuItem(), about.menuItem());
+        AppAction checkUpdates = act("menu.help.checkUpdates", "mdi2r-refresh", null,
+                () -> io.github.pdfx.app.update.Updater.checkNow(this::quitRequested));
+        Menu help = new Menu(I18n.t("menu.help"), null, samples.menuItem(), shortcuts.menuItem(),
+                new SeparatorMenuItem(), checkUpdates.menuItem(), about.menuItem());
 
         // ---- workspace / new tools
         AppAction palette = act("menu.view.palette", Icons.PALETTE, "Shortcut+K",
@@ -2705,14 +2708,59 @@ public final class MainWindow {
         a.showAndWait();
     }
 
+    /** About this application: logo, name, version (bold), when it was published, and Check for Updates. */
     private void showAbout() {
-        Alert a = new Alert(Alert.AlertType.INFORMATION, I18n.t("about.text", PdfxApp.VERSION,
-                System.getProperty("java.version"), System.getProperty("javafx.runtime.version", "?")), ButtonType.OK);
-        a.initOwner(stage);
-        a.setTitle(I18n.t("menu.help.about"));
-        a.setHeaderText(PdfxApp.NAME + " " + PdfxApp.VERSION);
-        a.setGraphic(Icons.icon(Icons.PDF, 48));
-        a.showAndWait();
+        javafx.stage.Stage w = new javafx.stage.Stage();
+        w.initOwner(stage);
+        w.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        w.setTitle(I18n.t("menu.help.about"));
+        w.setResizable(false);
+        Label name = new Label(PdfxApp.NAME);
+        name.getStyleClass().add("about-name");
+        Label version = new Label(I18n.t("about.version", PdfxApp.VERSION));
+        version.getStyleClass().add("about-version");
+        String when = I18n.t("about.devBuild");
+        if (!PdfxApp.BUILT.isEmpty()) {
+            try {
+                var t = java.time.Instant.parse(PdfxApp.BUILT).atZone(java.time.ZoneId.systemDefault());
+                when = I18n.t("about.published", java.time.format.DateTimeFormatter.ofLocalizedDateTime(
+                        java.time.format.FormatStyle.LONG, java.time.format.FormatStyle.SHORT)
+                        .withLocale(Locale.getDefault()).format(t));
+            } catch (RuntimeException e) {
+                when = I18n.t("about.published", PdfxApp.BUILT);
+            }
+        }
+        Label published = new Label(when);
+        published.getStyleClass().add("about-muted");
+        Label what = new Label(I18n.t("about.what"));
+        what.setWrapText(true);
+        what.setMaxWidth(340);
+        what.setAlignment(Pos.CENTER);
+        what.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        Label tech = new Label(I18n.t("about.tech", System.getProperty("java.version"),
+                System.getProperty("javafx.runtime.version", "?")));
+        tech.getStyleClass().add("about-muted");
+        Button check = new Button(I18n.t("menu.help.checkUpdates").replace("…", ""));
+        check.getStyleClass().add("accent");
+        check.setOnAction(e -> {
+            w.close();
+            io.github.pdfx.app.update.Updater.checkNow(this::quitRequested);
+        });
+        Button close = new Button(I18n.t("button.close"));
+        close.setCancelButton(true);
+        close.setOnAction(e -> w.close());
+        HBox buttons = new HBox(10, check, close);
+        buttons.setAlignment(Pos.CENTER);
+        VBox box = new VBox(10, AppLogo.mark(72), name, version, published, what, tech, buttons);
+        box.setAlignment(Pos.CENTER);
+        box.setPadding(new Insets(28, 36, 24, 36));
+        VBox.setMargin(buttons, new Insets(10, 0, 0, 0));
+        box.getStyleClass().add("about-window");
+        javafx.scene.Scene sc = new javafx.scene.Scene(box);
+        sc.getStylesheets().addAll(stage.getScene().getStylesheets());
+        sc.getRoot().setStyle(stage.getScene().getRoot().getStyle());
+        w.setScene(sc);
+        w.showAndWait();
     }
 
     /** Used by tests and future integrations. */
